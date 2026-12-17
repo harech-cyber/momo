@@ -54,6 +54,10 @@ export interface UiCopy {
   readonly shiftSelectHint: string;
   readonly clearSelectionAction: string;
   readonly batchDeleteAction: string;
+  readonly removeBgAllAction: string;
+  readonly solidBgAllAction: string;
+  readonly batchCutoutProgressLabel: string;
+  readonly batchCutoutDoneNotice: string;
 }
 
 const UI_COPY: Record<SupportedLocale, UiCopy> = {
@@ -111,6 +115,10 @@ const UI_COPY: Record<SupportedLocale, UiCopy> = {
     shiftSelectHint: 'استمر بالضغط على Shift للنقر أو السحب وتحديد مجموعة',
     clearSelectionAction: 'إلغاء التحديد',
     batchDeleteAction: 'حذف المحدد',
+    removeBgAllAction: 'إزالة الخلفية للكل',
+    solidBgAllAction: 'إزالة فورية للكل',
+    batchCutoutProgressLabel: 'جاري تفريغ {done} من {total}...',
+    batchCutoutDoneNotice: 'تمت إزالة الخلفية لـ {n} صور',
   },
   en: {
     themeLabel: 'Appearance',
@@ -166,6 +174,10 @@ const UI_COPY: Record<SupportedLocale, UiCopy> = {
     shiftSelectHint: 'Hold Shift + click or drag to select a group',
     clearSelectionAction: 'Clear selection',
     batchDeleteAction: 'Delete selected',
+    removeBgAllAction: 'Remove BG for All',
+    solidBgAllAction: 'Fast Solid All',
+    batchCutoutProgressLabel: 'Removing BG {done} of {total}...',
+    batchCutoutDoneNotice: 'Removed background for {n} photos',
   },
   fr: {
     themeLabel: 'Apparence',
@@ -221,6 +233,10 @@ const UI_COPY: Record<SupportedLocale, UiCopy> = {
     shiftSelectHint: 'Maintenez Shift + clic ou glisser pour grouper',
     clearSelectionAction: 'Désélectionner',
     batchDeleteAction: 'Supprimer la sélection',
+    removeBgAllAction: 'Tout détourer',
+    solidBgAllAction: 'Fond uni (tous)',
+    batchCutoutProgressLabel: 'Détourage {done} sur {total}...',
+    batchCutoutDoneNotice: 'Fond retiré pour {n} photos',
   },
 };
 

@@ -1,6 +1,7 @@
 import { Circle, Heart, Square, Star } from 'lucide-react';
 import type { CutoutShapeMaskId, InboxRecord, StickerRecord } from '../db/models';
 import { useI18n } from '../i18n/I18nContext';
+import { getUiCopy } from '../i18n/uiCopy';
 import { useStudioStore, type CutoutJobState } from '../store/studioStore';
 import {
   resolveDefaultWhiteBorderMm,
@@ -18,9 +19,13 @@ interface CutoutControlsPanelProps {
   readonly selectedItem: InboxRecord | null;
   readonly selectedSticker: StickerRecord | null;
   readonly cutoutJob: CutoutJobState | undefined;
+  readonly batchCutoutProgress?: { readonly completed: number; readonly total: number } | null;
+  readonly pendingCutoutCount?: number;
+  readonly totalCutoutCount?: number;
   readonly hasMultipleItems: boolean;
   readonly compactMobile?: boolean;
   readonly onRemoveBackground: () => void;
+  readonly onRemoveAllBackground?: () => void;
   readonly onSendToSheet: () => void;
   readonly onSendAndNext: () => void;
 }
@@ -31,13 +36,18 @@ export function CutoutControlsPanel({
   selectedItem,
   selectedSticker,
   cutoutJob,
+  batchCutoutProgress = null,
+  pendingCutoutCount = 0,
+  totalCutoutCount = 0,
   hasMultipleItems,
   compactMobile = false,
   onRemoveBackground,
+  onRemoveAllBackground,
   onSendToSheet,
   onSendAndNext,
 }: CutoutControlsPanelProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const ui = getUiCopy(locale);
   const setCutoutWhiteBorder = useStudioStore((s) => s.setCutoutWhiteBorder);
   const applyShapeMaskToInbox = useStudioStore((s) => s.applyShapeMaskToInbox);
 
@@ -52,14 +62,22 @@ export function CutoutControlsPanel({
   }
 
   const isRunning = cutoutJob?.status === 'running';
+  const isBatchRunning = batchCutoutProgress !== null;
+  const batchTargetCount = pendingCutoutCount > 0 ? pendingCutoutCount : totalCutoutCount;
   const canProcess =
-    selectedItem.state !== 'processing' && selectedItem.state !== 'error' && !isRunning;
+    selectedItem.state !== 'processing' &&
+    selectedItem.state !== 'error' &&
+    !isRunning &&
+    !isBatchRunning;
   const canSend =
     selectedItem.state === 'ready' || selectedItem.state === 'cutout_done';
   const progressValue =
     cutoutJob?.progress !== null && cutoutJob?.progress !== undefined
       ? Math.max(0, Math.min(100, cutoutJob.progress))
       : 45;
+  const batchProgressPct = batchCutoutProgress
+    ? Math.round((batchCutoutProgress.completed / Math.max(1, batchCutoutProgress.total)) * 100)
+    : 0;
 
   const whiteBorderMm = resolveDefaultWhiteBorderMm(selectedItem, selectedSticker ?? undefined);
   const activeShapeMask: CutoutShapeMaskId =
@@ -199,7 +217,21 @@ export function CutoutControlsPanel({
       )}
 
       {/* Download / Inference Progress */}
-      {isRunning && cutoutJob && (
+      {isBatchRunning && batchCutoutProgress && (
+        <div
+          data-testid="dock-batch-cutout-progress"
+          className="rounded-[14px] border border-[var(--color-primary)]/35 bg-[var(--color-surface)] p-3.5 flex flex-col gap-2"
+        >
+          <ProgressBar
+            value={batchProgressPct}
+            label={ui.batchCutoutProgressLabel
+              .replace('{done}', String(batchCutoutProgress.completed))
+              .replace('{total}', String(batchCutoutProgress.total))}
+          />
+        </div>
+      )}
+
+      {!isBatchRunning && isRunning && cutoutJob && (
         <div
           data-testid="dock-cutout-progress"
           className="rounded-[14px] border border-[var(--color-primary)]/35 bg-[var(--color-surface)] p-3.5 flex flex-col gap-2"
@@ -215,7 +247,7 @@ export function CutoutControlsPanel({
         </div>
       )}
 
-      {!isRunning && (cutoutJob?.status === 'error' || selectedItem.state === 'error') && (
+      {!isRunning && !isBatchRunning && (cutoutJob?.status === 'error' || selectedItem.state === 'error') && (
         <div
           role="alert"
           className="rounded-[14px] border border-[var(--color-danger)] bg-[var(--color-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--color-danger)]"
@@ -238,6 +270,24 @@ export function CutoutControlsPanel({
           >
             {selectedSticker ? t.studio.rerunCutoutAction : t.studio.removeBackgroundAction}
           </Button>
+
+          {hasMultipleItems && onRemoveAllBackground && batchTargetCount > 0 && (
+            <Button
+              variant="secondary"
+              fullWidth
+              loading={isBatchRunning}
+              disabled={isBatchRunning || isRunning}
+              onClick={onRemoveAllBackground}
+              icon={<IconScissors size={16} className="text-[var(--color-primary)]" />}
+              data-testid="dock-remove-all-bg-button"
+            >
+              {isBatchRunning && batchCutoutProgress
+                ? ui.batchCutoutProgressLabel
+                    .replace('{done}', String(batchCutoutProgress.completed))
+                    .replace('{total}', String(batchCutoutProgress.total))
+                : `${ui.removeBgAllAction} (${batchTargetCount})`}
+            </Button>
+          )}
 
           <div className="grid grid-cols-1 gap-2">
             <Button

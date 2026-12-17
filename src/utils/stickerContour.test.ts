@@ -6,6 +6,10 @@ import {
   extractOuterContourPolygons,
   renderWhiteBorderRgba,
 } from './stickerContour';
+import {
+  DEFAULT_CUTOUT_WHITE_BORDER_MM,
+  resolveDefaultWhiteBorderMm,
+} from './stickerRenderCache';
 
 test('computeEuclideanDistanceField computes exact Euclidean pixel distances', () => {
   const mask = new Uint8Array(9 * 9);
@@ -99,4 +103,49 @@ test('buildCompactContourGrid detects opaque rectangle vs transparent irregular 
   const circleGrid = buildCompactContourGrid(circle, 40, 40, 40, 40, 2);
   assert.equal(circleGrid.isTransparent, true);
   assert.ok(circleGrid.polygons.length >= 1);
+});
+
+test('DEFAULT_CUTOUT_WHITE_BORDER_MM defaults to 0 while honoring explicit overrides', () => {
+  assert.equal(DEFAULT_CUTOUT_WHITE_BORDER_MM, 0);
+  assert.equal(resolveDefaultWhiteBorderMm(undefined, undefined), 0);
+  assert.equal(
+    resolveDefaultWhiteBorderMm(
+      {
+        id: 'i1',
+        projectId: 'p1',
+        name: 'test.png',
+        mimeType: 'image/png',
+        sizeBytes: 100,
+        originalBlob: new Blob([]),
+        orientedBlob: new Blob([]),
+        thumbnailBlob: new Blob([]),
+        width: 100,
+        height: 100,
+        exifOrientation: 1,
+        state: 'cutout_done',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      undefined,
+    ),
+    0,
+  );
+  assert.equal(
+    resolveDefaultWhiteBorderMm(
+      undefined,
+      {
+        id: 's1',
+        projectId: 'p1',
+        inboxId: 'i1',
+        name: 'test.png',
+        cutoutBlob: new Blob([]),
+        thumbnailBlob: new Blob([]),
+        widthMm: 50,
+        heightMm: 50,
+        whiteBorderMm: 3,
+        updatedAt: 1,
+      },
+    ),
+    3,
+  );
 });

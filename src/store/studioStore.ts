@@ -119,6 +119,7 @@ interface StudioStoreState {
   readonly inboxItems: readonly InboxRecord[];
   readonly stickers: readonly StickerRecord[];
   readonly cutoutJobs: Readonly<Record<string, CutoutJobState>>;
+  readonly batchCutoutProgress: { readonly completed: number; readonly total: number } | null;
   readonly selectedInboxId: string | null;
   readonly selectedPlacementId: string | null;
   readonly selectedPlacementIds: readonly string[];
@@ -152,6 +153,18 @@ interface StudioStoreState {
       readonly onError?: (message: string) => void;
     },
   ) => Promise<boolean>;
+  readonly runAllBackgroundRemoval: (options?: {
+    readonly mode?: CutoutRemovalMode;
+    readonly onComplete?: (stats: {
+      readonly succeeded: number;
+      readonly failed: number;
+      readonly total: number;
+    }) => void;
+  }) => Promise<{
+    readonly succeeded: number;
+    readonly failed: number;
+    readonly total: number;
+  }>;
   readonly sendCutoutAndNext: (
     inboxId: string,
     options?: PackActionOptions,
@@ -443,6 +456,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     inboxItems: [],
     stickers: [],
     cutoutJobs: {},
+    batchCutoutProgress: null,
     selectedInboxId: null,
     selectedPlacementId: null,
     selectedPlacementIds: [],
@@ -863,6 +877,55 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         options?.onError?.(message);
         return false;
       }
+    },
+
+    runAllBackgroundRemoval: async (options) => {
+      const state = get();
+      if (state.batchCutoutProgress !== null) {
+        return { succeeded: 0, failed: 0, total: 0 };
+      }
+
+      const eligible = state.inboxItems.filter(
+        (item) =>
+          item.state !== 'processing' &&
+          item.state !== 'error' &&
+          state.cutoutJobs[item.id]?.status !== 'running',
+      );
+      if (eligible.length === 0) {
+        return { succeeded: 0, failed: 0, total: 0 };
+      }
+
+      const pending = eligible.filter((item) => item.state === 'ready');
+      const targets = pending.length > 0 ? pending : eligible;
+      const mode: CutoutRemovalMode = options?.mode ?? 'auto';
+      const total = targets.length;
+      let completed = 0;
+      let succeeded = 0;
+      let failed = 0;
+
+      set({ batchCutoutProgress: { completed: 0, total } });
+
+      const concurrency = mode === 'solid' ? 4 : 3;
+      let cursor = 0;
+      const workerTask = async () => {
+        while (cursor < targets.length) {
+          const item = targets[cursor];
+          cursor += 1;
+          const ok = await get().runBackgroundRemoval(item.id, { mode });
+          completed += 1;
+          if (ok) succeeded += 1;
+          else failed += 1;
+          set({ batchCutoutProgress: { completed, total } });
+        }
+      };
+
+      const runners = Array.from({ length: Math.min(concurrency, total) }, () => workerTask());
+      await Promise.all(runners);
+
+      set({ batchCutoutProgress: null });
+      const summary = { succeeded, failed, total };
+      options?.onComplete?.(summary);
+      return summary;
     },
 
     sendCutoutAndNext: (inboxId, options) => {

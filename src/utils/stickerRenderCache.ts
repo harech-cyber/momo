@@ -7,7 +7,7 @@ import {
   renderWhiteBorderRgba,
 } from './stickerContour';
 
-export const DEFAULT_CUTOUT_WHITE_BORDER_MM = 2;
+export const DEFAULT_CUTOUT_WHITE_BORDER_MM = 0;
 
 const maskCache = new WeakMap<Blob, Promise<ContourMaskInput>>();
 const maskResolvedCache = new WeakMap<Blob, ContourMaskInput>();

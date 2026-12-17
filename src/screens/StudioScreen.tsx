@@ -200,6 +200,7 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
   const inboxItems = useStudioStore((s) => s.inboxItems);
   const stickers = useStudioStore((s) => s.stickers);
   const cutoutJobs = useStudioStore((s) => s.cutoutJobs);
+  const batchCutoutProgress = useStudioStore((s) => s.batchCutoutProgress);
   const selectedInboxId = useStudioStore((s) => s.selectedInboxId);
   const selectedPlacementId = useStudioStore((s) => s.selectedPlacementId);
   const selectedPlacementIds = useStudioStore((s) => s.selectedPlacementIds);
@@ -213,6 +214,7 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
   const removeInboxItem = useStudioStore((s) => s.removeInboxItem);
   const flushAutosave = useStudioStore((s) => s.flushAutosave);
   const runBackgroundRemoval = useStudioStore((s) => s.runBackgroundRemoval);
+  const runAllBackgroundRemoval = useStudioStore((s) => s.runAllBackgroundRemoval);
   const sendCutoutAndNext = useStudioStore((s) => s.sendCutoutAndNext);
 
   const setActiveSheet = useStudioStore((s) => s.setActiveSheet);
@@ -622,6 +624,37 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
       t.system.cutoutErrorNotice,
     ],
   );
+
+  const handleRemoveAllBackground = useCallback(
+    async (mode: CutoutRemovalMode = 'auto') => {
+      await runAllBackgroundRemoval({
+        mode,
+        onComplete: ({ succeeded, failed }) => {
+          if (succeeded > 0) {
+            showToast(ui.batchCutoutDoneNotice.replace('{n}', String(succeeded)), 'success');
+          } else if (failed > 0) {
+            showToast(t.system.cutoutErrorNotice, 'error');
+          }
+        },
+      });
+    },
+    [
+      runAllBackgroundRemoval,
+      showToast,
+      ui.batchCutoutDoneNotice,
+      t.system.cutoutErrorNotice,
+    ],
+  );
+
+  const batchEligibleCount = useMemo(
+    () => inboxItems.filter((item) => item.state !== 'processing' && item.state !== 'error').length,
+    [inboxItems],
+  );
+  const batchPendingCount = useMemo(
+    () => inboxItems.filter((item) => item.state === 'ready').length,
+    [inboxItems],
+  );
+  const batchTargetCount = batchPendingCount > 0 ? batchPendingCount : batchEligibleCount;
 
   const handleSendSelectedToSheet = useCallback(() => {
     if (!selectedItem) return;
@@ -1659,7 +1692,8 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
                               disabled={
                                 selectedItem.state === 'processing' ||
                                 selectedItem.state === 'error' ||
-                                activeCutoutJob?.status === 'running'
+                                activeCutoutJob?.status === 'running' ||
+                                batchCutoutProgress !== null
                               }
                               onClick={() => void handleRemoveBackground('solid')}
                               icon={<Zap className="w-4 h-4 shrink-0 text-[var(--color-primary)]" />}
@@ -1676,7 +1710,8 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
                               disabled={
                                 selectedItem.state === 'processing' ||
                                 selectedItem.state === 'error' ||
-                                activeCutoutJob?.status === 'running'
+                                activeCutoutJob?.status === 'running' ||
+                                batchCutoutProgress !== null
                               }
                               onClick={() => setLabInboxId(selectedItem.id)}
                               icon={<IconWand size={15} className="text-[var(--color-primary)]" />}
@@ -1690,7 +1725,11 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
                               variant="secondary"
                               size="sm"
                               fullWidth
-                              disabled={!selectedSticker || activeCutoutJob?.status === 'running'}
+                              disabled={
+                                !selectedSticker ||
+                                activeCutoutJob?.status === 'running' ||
+                                batchCutoutProgress !== null
+                              }
                               onClick={() => void handleDownloadCutoutPng()}
                               icon={<IconDownload size={15} />}
                               data-testid="cutout-download-png-button"
@@ -1700,12 +1739,69 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
                             </Button>
                           </div>
 
+                          {inboxItems.length > 1 && batchTargetCount > 0 && (
+                            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                fullWidth
+                                loading={batchCutoutProgress !== null}
+                                disabled={batchCutoutProgress !== null}
+                                onClick={() => void handleRemoveAllBackground('auto')}
+                                icon={<IconScissors size={14} className="text-[var(--color-primary)]" />}
+                                data-testid="cutout-remove-all-bg-button"
+                                className="border-[var(--color-primary)]/35 px-2 text-[11px] sm:text-xs"
+                              >
+                                {batchCutoutProgress
+                                  ? ui.batchCutoutProgressLabel
+                                      .replace('{done}', String(batchCutoutProgress.completed))
+                                      .replace('{total}', String(batchCutoutProgress.total))
+                                  : `${ui.removeBgAllAction} (${batchTargetCount})`}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                fullWidth
+                                loading={batchCutoutProgress !== null}
+                                disabled={batchCutoutProgress !== null}
+                                onClick={() => void handleRemoveAllBackground('solid')}
+                                icon={<Zap className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary)]" />}
+                                data-testid="cutout-solid-all-bg-button"
+                                className="border-[var(--color-primary)]/35 px-2 text-[11px] sm:text-xs"
+                              >
+                                {batchCutoutProgress
+                                  ? ui.batchCutoutProgressLabel
+                                      .replace('{done}', String(batchCutoutProgress.completed))
+                                      .replace('{total}', String(batchCutoutProgress.total))
+                                  : `${ui.solidBgAllAction} (${batchTargetCount})`}
+                              </Button>
+                            </div>
+                          )}
+
+                          {batchCutoutProgress && (
+                            <div
+                              data-testid="stage-batch-cutout-progress"
+                              className="rounded-[12px] border border-[var(--color-primary)]/35 bg-[var(--color-surface)] px-3 py-2"
+                            >
+                              <ProgressBar
+                                value={Math.round(
+                                  (batchCutoutProgress.completed /
+                                    Math.max(1, batchCutoutProgress.total)) *
+                                    100,
+                                )}
+                                label={ui.batchCutoutProgressLabel
+                                  .replace('{done}', String(batchCutoutProgress.completed))
+                                  .replace('{total}', String(batchCutoutProgress.total))}
+                              />
+                            </div>
+                          )}
+
                           {inboxItems.length > 1 && selectedSticker && (
                             <Button
                               variant="secondary"
                               size="sm"
                               fullWidth
-                              disabled={selectedItem.state === 'processing'}
+                              disabled={selectedItem.state === 'processing' || batchCutoutProgress !== null}
                               onClick={handleSendAndNext}
                               data-testid="cutout-send-and-next-button"
                               className="lg:hidden"
@@ -2175,6 +2271,7 @@ export function StudioScreen({ onBackHome }: StudioScreenProps) {
             miniSheetRef={miniSheetRef}
             onToggleMarkUsedArea={() => setMarkUsedAreaMode((v) => !v)}
             onRemoveBackground={() => void handleRemoveBackground('auto')}
+            onRemoveAllBackground={() => void handleRemoveAllBackground('auto')}
             onOpenCutoutLabForInbox={(inboxId) => setLabInboxId(inboxId)}
             onSendToSheet={handleSendSelectedToSheet}
             onSendAndNext={handleSendAndNext}

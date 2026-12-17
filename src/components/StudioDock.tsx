@@ -26,6 +26,7 @@ interface StudioDockProps {
   readonly miniSheetRef?: RefObject<HTMLDivElement | null>;
   readonly onToggleMarkUsedArea?: () => void;
   readonly onRemoveBackground: () => void;
+  readonly onRemoveAllBackground?: () => void;
   readonly onOpenCutoutLabForInbox?: (inboxId: string) => void;
   readonly onSendToSheet: () => void;
   readonly onSendAndNext: () => void;
@@ -64,6 +65,7 @@ export function StudioDock({
   miniSheetRef,
   onToggleMarkUsedArea,
   onRemoveBackground,
+  onRemoveAllBackground,
   onOpenCutoutLabForInbox,
   onSendToSheet,
   onSendAndNext,
@@ -84,6 +86,7 @@ export function StudioDock({
   const inboxItems = useStudioStore((s) => s.inboxItems);
   const stickers = useStudioStore((s) => s.stickers);
   const cutoutJobs = useStudioStore((s) => s.cutoutJobs);
+  const batchCutoutProgress = useStudioStore((s) => s.batchCutoutProgress);
   const selectedInboxId = useStudioStore((s) => s.selectedInboxId);
   const selectedPlacementId = useStudioStore((s) => s.selectedPlacementId);
   const selectedPlacementIds = useStudioStore((s) => s.selectedPlacementIds);
@@ -94,6 +97,14 @@ export function StudioDock({
   const selectedSticker =
     (selectedItem && stickers.find((s) => s.inboxId === selectedItem.id)) ?? null;
   const activeCutoutJob = selectedItem ? cutoutJobs[selectedItem.id] : undefined;
+  const eligibleCutoutItems = useMemo(
+    () => inboxItems.filter((item) => item.state !== 'processing' && item.state !== 'error'),
+    [inboxItems],
+  );
+  const pendingCutoutCount = useMemo(
+    () => eligibleCutoutItems.filter((item) => item.state === 'ready').length,
+    [eligibleCutoutItems],
+  );
 
   const activeSheetIndex = Math.max(
     0,
@@ -208,9 +219,13 @@ export function StudioDock({
         selectedItem={selectedItem}
         selectedSticker={selectedSticker}
         cutoutJob={activeCutoutJob}
+        batchCutoutProgress={batchCutoutProgress}
+        pendingCutoutCount={pendingCutoutCount}
+        totalCutoutCount={eligibleCutoutItems.length}
         hasMultipleItems={inboxItems.length > 1}
         compactMobile={!isDesktop}
         onRemoveBackground={onRemoveBackground}
+        onRemoveAllBackground={onRemoveAllBackground}
         onSendToSheet={onSendToSheet}
         onSendAndNext={onSendAndNext}
       />
